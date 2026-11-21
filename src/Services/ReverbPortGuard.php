@@ -116,8 +116,11 @@ final readonly class ReverbPortGuard
                     } |
                     Select-Object -ExpandProperty OwningProcess -Unique
             }
-            # Allow a launcher with a short restart delay to reveal any replacement listener.
-            for ($attempt = 0; $attempt -lt 10; $attempt++) {
+            # A launcher with a restart delay (e.g. concurrently --restart-after) respawns a killed
+            # listener and the new process needs time to bind. Keep killing until the port stays
+            # free for several consecutive checks so the final probe cannot race a respawn.
+            $clean = 0
+            for ($attempt = 0; $attempt -lt 28 -and $clean -lt 4; $attempt++) {
                 $stopped = $false
                 foreach ($owner in Get-Owners) {
                     if ($owner -le 4 -or $owner -eq $PID -or $owner -eq [int]$env:SUPERVISOR_REVERB_CALLER_PID) { continue }
@@ -137,8 +140,9 @@ final readonly class ReverbPortGuard
                         # The endpoint probe reports any conflict that remains.
                     }
                 }
-                if (!$stopped) { break }
-                Start-Sleep -Milliseconds 1300
+                if ($stopped) { $clean = 0; Start-Sleep -Milliseconds 1000 }
+                elseif (@(Get-Owners).Count -gt 0) { break }
+                else { $clean++; Start-Sleep -Milliseconds 600 }
             }
             POWERSHELL;
 
@@ -149,7 +153,7 @@ final readonly class ReverbPortGuard
                 'SUPERVISOR_REVERB_BIND_PORT' => (string) $port,
                 'SUPERVISOR_REVERB_CALLER_PID' => (string) getmypid(),
             ],
-            timeout: 30,
+            timeout: 45,
         );
         $process->disableOutput();
 
