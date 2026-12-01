@@ -28,10 +28,22 @@ final readonly class PythonEngineInstaller
             throw new RuntimeException('The Process Supervisor Python package source is not configured.');
         }
 
+        $python = $this->resolver->managedVenvPath();
+        $configured = config('process-supervisor.python.executable');
+        // sync owns only the managed venv. Never upgrade an external interpreter
+        // or probe one interpreter and then return another to the bridge.
+        if (is_string($configured) && trim($configured) !== '' && trim($configured) !== $python) {
+            if (! is_file($python) || $this->resolver->resolve() !== $this->resolver->resolveManaged()) {
+                throw new RuntimeException('The configured Python executable is outside the managed invocation.');
+            }
+        }
         $this->mustRun([$uv, '--version'], 'uv is required to install the Process Supervisor Python engine.');
-        $python = $this->pythonPath($venv);
         if (! is_file($python)) {
             $this->mustRun([$uv, 'venv', $venv], 'Unable to create the Process Supervisor Python venv.');
+        }
+        $python = $this->resolver->resolveManaged();
+        if ($this->resolver->resolve() !== $python) {
+            throw new RuntimeException('The configured Python executable is outside the managed invocation.');
         }
         $this->mustRun(
             [$uv, 'pip', 'install', '--python', $python, '--upgrade', $package],
@@ -58,14 +70,11 @@ final readonly class PythonEngineInstaller
             throw new RuntimeException('The Process Supervisor runtime doctor returned an invalid response.');
         }
 
-        return ['python' => $this->resolver->resolve(), 'package' => $package, 'uv' => $uv];
-    }
+        if ($this->resolver->resolve() !== $python) {
+            throw new RuntimeException('The Process Supervisor Python invocation changed during synchronization.');
+        }
 
-    private function pythonPath(string $venv): string
-    {
-        return rtrim($venv, '\\/').DIRECTORY_SEPARATOR.(PHP_OS_FAMILY === 'Windows'
-            ? 'Scripts'.DIRECTORY_SEPARATOR.'python.exe'
-            : 'bin'.DIRECTORY_SEPARATOR.'python');
+        return ['python' => $python, 'package' => $package, 'uv' => $uv];
     }
 
     /** @param list<string> $command */

@@ -87,7 +87,7 @@ The package owns a dedicated application venv, by default under:
 storage/framework/process-supervisor/python-venv
 ```
 
-`process-supervisor:sync-python` uses `uv`, installs/upgrades `process-supervisor-python`, verifies the import, and runs the Python `doctor` command before reporting success.
+`process-supervisor:sync-python` uses `uv`, installs/upgrades `process-supervisor-python`, verifies the import, and runs the Python `doctor` command before reporting success. Synchronization owns only the managed virtualenv; a different configured external invocation is refused before package installation. The interpreter used for installation, import, doctor and the returned bridge invocation must be identical. On POSIX, the resolver validates the executable target but preserves the absolute configured virtualenv entry rather than dereferencing its symlink to the base Python interpreter. Deployment must own and protect that path and its target. The resolver is not itself a platform-capability probe. The native Unix process backend remains a production release gate; an available interpreter alone is not supervisor readiness.
 
 ## Recovery contract
 
